@@ -7,3 +7,5 @@ scikit-learn
 openpyxl        # needed by pd.read_excel for the delay codes file
 seaborn
 ipykernel
+geopandas
+shapely
