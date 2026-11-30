@@ -1,20 +1,9 @@
-# Tested with Python 3.12
-# Create the environment with:
-#   python3.12 -m venv .venv
-#   source .venv/bin/activate
-#   pip install -r requirements.txt
-
-# Data analysis (notebook)
-pandas
-numpy
-openpyxl        # needed by pd.read_excel for the delay codes file
-
-# Plotting
-matplotlib
-seaborn
-
-# App
 streamlit
+pandas
+plotly
+scikit-learn
 
-# Notebook support (only needed to run ttc-notebook.ipynb)
+
+openpyxl        # needed by pd.read_excel for the delay codes file
+seaborn
 ipykernel
