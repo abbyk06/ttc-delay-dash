@@ -2,13 +2,7 @@ streamlit
 pandas
 plotly>=5.24
 scikit-learn
-json
 joblib
 numpy
-
-
-openpyxl        # needed by pd.read_excel for the delay codes file
-seaborn
-ipykernel
 geopandas
 shapely
