@@ -1,36 +1,89 @@
-import os
+import json
+
+import joblib
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 st.set_page_config(
-    page_title="2025 TTC Subway Delay & Weather Dashboard",
+    page_title="TTC Subway Delay Dashboard",
     layout="wide",
 )
 
-# Tighter layout spacing and subtle card styling
+# Compact layout and larger titles
 st.markdown(
     """
     <style>
         .block-container {
             padding-top: 1.5rem;
-            padding-bottom: 1.5rem;
+            padding-bottom: 0.8rem;
+        }
+        div[data-testid="stVerticalBlock"] {
+            gap: 0.8rem;
+        }
+        div[data-testid="stHorizontalBlock"] {
+            gap: 1.2rem;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 0.7rem 1rem;
+        }
+        section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {
+            gap: 1.1rem;
+        }
+        div[role="radiogroup"] {
+            gap: 1rem;
         }
         h1 {
-            font-size: 1.75rem !important;
-            margin-bottom: 0.2rem !important;
+            font-size: 2rem !important;
+            padding: 1.5rem 0 0.8rem 0 !important;
+            margin-bottom: 0;
         }
         h3 {
-            font-size: 1.15rem !important;
-            margin-top: 0.25rem !important;
-            margin-bottom: 0.4rem !important;
-        }
-        hr {
-            margin-top: 0.75rem !important;
-            margin-bottom: 0.75rem !important;
+            font-size: 1.5rem !important;
+            font-weight: 700 !important;
+            padding: 0.3rem 0 0.5rem 0 !important;
+            margin: 0;
         }
         div[data-testid="stMetricValue"] {
-            font-size: 1.4rem !important;
+            font-size: 1.7rem;
+        }
+        div[data-testid="stMetricLabel"] {
+            font-size: 0.85rem;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 1rem 1.3rem;
+        }
+        div[data-testid="stMetric"] {
+            padding-bottom: 0.8rem;
+        }
+        div[data-testid="stExpander"] {
+            margin-top: 0.8rem;
+        }
+        div[data-testid="stMetric"] {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-items: center;
+            column-gap: 0.6rem;
+        }
+        div[data-testid="stMetric"] > div:first-child {
+            flex-basis: 100%;
+        }
+        div[data-testid="stPopover"] {
+            padding-top: 1.5rem;
+        }
+        div[data-testid="stPopover"] button {
+            background-color: #1565C0;
+            border: none;
+            font-weight: 600;
+        }
+        div[data-testid="stPopover"] button,
+        div[data-testid="stPopover"] button * {
+            color: white !important;
+        }
+        div[data-testid="stPopover"] button:hover {
+            background-color: #0D47A1;
         }
     </style>
     """,
@@ -113,6 +166,48 @@ def load_data(csv_path: str = "ttc_weather_geo_merged_2025.csv") -> pd.DataFrame
     return df
 
 
+@st.cache_resource
+def load_model(path: str = "delay_model.joblib"):
+    return joblib.load(path)
+
+
+@st.cache_data
+def load_da_geo():
+    with open("da_stations.geojson") as f:
+        geo = json.load(f)
+    station_da = pd.read_csv("station_da.csv", dtype=str)
+    return geo, station_da
+
+
+def build_features(trip: pd.DataFrame, columns: list) -> pd.DataFrame:
+    """Same transformations as add_features() in the notebook."""
+    d = trip.copy()
+    d["time_period"] = pd.cut(
+        d["hour"],
+        bins=[-1, 5, 9, 15, 19, 24],
+        labels=["Overnight", "AM_Peak", "Midday", "PM_Peak", "Evening"],
+    )
+    d["temp_range"] = d["max_temperature"] - d["min_temperature"]
+    d["max_minus_avg_temp"] = d["max_temperature"] - d["avg_temperature"]
+    d["rain_ratio"] = (d["rain"] / d["precipitation"].replace(0, np.nan)).fillna(0)
+    d["snow_bin"] = pd.cut(
+        d["snow"], bins=[-1, 0, 5, 1000], labels=["None", "Light_to_Mod", "Heavy"]
+    )
+    d = pd.get_dummies(d, columns=["Line", "time_period", "snow_bin"], dtype=int)
+    return d.reindex(columns=columns, fill_value=0)
+
+
+BANNER_COLORS = {"red": "#C62828", "orange": "#EF6C00", "green": "#2E7D32", "blue": "#1565C0"}
+
+
+def banner(text: str, color: str):
+    st.markdown(
+        f"<div style='background:{BANNER_COLORS[color]};color:white;padding:0.45rem 0.8rem;"
+        f"border-radius:0.4rem;font-weight:600;font-size:0.95rem;margin-bottom:0.2rem'>{text}</div>",
+        unsafe_allow_html=True,
+    )
+
+
 try:
     df = load_data("ttc_weather_geo_merged_2025.csv")
 except FileNotFoundError:
@@ -123,9 +218,37 @@ except FileNotFoundError:
     st.stop()
 
 # --- HEADER & GUIDE ---
-head_col, guide_col = st.columns([3, 1])
-with head_col:
-    st.title("2025 TTC Subway Delay and Weather Overview")
+title_col, guide_col = st.columns([6, 1], vertical_alignment="center")
+
+with title_col:
+    st.title("TTC Subway Delay Dashboard")
+
+with guide_col:
+    with st.popover("How to use", use_container_width=True):
+        st.markdown(
+            """
+**Explore the data**
+1. Use the **sidebar filters** (dates, line, cause, weather, hour) to narrow the data.
+2. Every panel updates except the trip planner, which uses its own inputs.
+3. **Hover** over any chart for exact values.
+4. On the trend chart, switch between Day, Week and Month and use the window controls to zoom.
+5. On the map, scroll to zoom and drag to pan.
+6. Use the **Metric** toggles to switch between how often delays happen and how long they last.
+
+**Plan a trip**
+1. In **Calculate delay probability**, pick a line, station, date and hour.
+2. Enter the expected weather for that day.
+3. Read the probability and the colour banner.
+
+**What the colours mean**
+- 🔴 **Red:** above the alert threshold, or higher than typical delay risk
+- 🟠 **Orange:** days over the daily limit, or typical risk
+- 🟢 **Green:** within the threshold, or lower than typical risk
+- 🔵 **Blue:** no days over the daily limit
+
+Set your own alert limits under **Alert Thresholds** in the sidebar.
+            """
+        )
 
 # --- SIDEBAR: GLOBAL FILTERS ---
 st.sidebar.header("Filter Data")
@@ -154,18 +277,33 @@ weather_options = [w for w in ["Dry / Clear", "Rain / Wet", "Snow / Winter"] if 
 selected_weather = st.sidebar.multiselect("Weather Condition", weather_options, default=weather_options)
 
 hour_range = st.sidebar.slider("Hour of Day", min_value=0, max_value=23, value=(0, 23))
-only_delays = st.sidebar.checkbox("Only actual delays (Min Delay > 0)", value=False)
+only_delays = st.sidebar.checkbox(
+    "Only actual delays (Min Delay > 0)",
+    value=False,
+    help="Hides incidents that were logged but did not hold up service.",
+)
 
 st.sidebar.header("Alert Thresholds")
 avg_thresh = st.sidebar.number_input(
-    "Max acceptable average delay (min)", min_value=0.0, value=5.0, step=0.5,
+    "Max acceptable average delay (min)",
+    min_value=0.0,
+    value=5.0,
+    step=0.5,
+    help="Turns the average-delay banner red when the average exceeds this value.",
 )
 daily_thresh = st.sidebar.number_input(
-    "Max acceptable daily total delay (min)", min_value=0, value=1500, step=100,
+    "Max acceptable daily total delay (min)",
+    min_value=0,
+    value=400,
+    step=100,
+    help="Days above this total are flagged on the trend chart and listed in the KPI panel.",
 )
 
 st.sidebar.header("Chart Display")
-top_n = st.sidebar.slider("Top N stations", 5, 25, 10)
+top_n = st.sidebar.slider(
+    "Top N stations", 5, 25, 10,
+    help="How many stations appear in the station ranking.",
+)
 sort_desc = st.sidebar.radio("Sort order", ["Highest first", "Lowest first"], horizontal=True) == "Highest first"
 
 mask = (
@@ -188,51 +326,240 @@ if filtered.empty:
     st.warning("No delay records match the current filter combination. Broaden one or more filters.")
     st.stop()
 
-# --- KPI ROW & COMPACT ALERTS ---
+# --- TOP SECTION: LEFT = KPIs + HEATMAP, RIGHT = BREAKDOWN + STATION OVERVIEW ---
 overall_avg = df["Min Delay"].mean()
 avg_now = filtered["Min Delay"].mean()
 pct_real = (filtered["Min Delay"] > 0).mean() * 100
 
-with st.container(border=True):
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Total Incidents", f"{len(filtered):,}")
-    k2.metric("Total Delay (min)", f"{filtered['Min Delay'].sum():,.0f}")
-    k3.metric(
-        "Average Delay (min)", f"{avg_now:.2f}",
-        delta=f"{avg_now - overall_avg:+.2f} vs full year", delta_color="inverse",
-    )
-    k4.metric("Median Delay (min)", f"{filtered['Min Delay'].median():.1f}")
-    k5.metric("Longest Delay (min)", f"{filtered['Min Delay'].max():,.0f}")
+daily_tot = filtered.groupby("Date", as_index=False)["Min Delay"].sum()
+breach_days = daily_tot[daily_tot["Min Delay"] > daily_thresh].sort_values("Min Delay", ascending=False)
 
-    daily_tot = filtered.groupby("Date", as_index=False)["Min Delay"].sum()
-    breach_days = daily_tot[daily_tot["Min Delay"] > daily_thresh].sort_values("Min Delay", ascending=False)
+col_left, col_right = st.columns([2, 3])
 
-    alert_c1, alert_c2 = st.columns(2)
-    with alert_c1:
+with col_left:
+    # ---- KPIs ----
+    with st.container(border=True):
+        st.subheader("General overview")
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Total Incidents", f"{len(filtered):,}")
+        k2.metric("Total Delay (min)", f"{filtered['Min Delay'].sum():,.0f}")
+        k3.metric(
+            "Average Delay (min)", f"{avg_now:.2f}",
+            delta=f"{avg_now - overall_avg:+.2f} vs full year", delta_color="inverse",
+        )
+        k4, k5, _spacer = st.columns(3)
+        k4.metric("Median Delay (min)", f"{filtered['Min Delay'].median():.1f}")
+        k5.metric("Longest Delay (min)", f"{filtered['Min Delay'].max():,.0f}")
+
         if avg_now > avg_thresh:
-            st.error(f"Average delay ({avg_now:.2f} min) exceeds your {avg_thresh:.1f} min threshold.")
+            banner(f"Average delay ({avg_now:.2f} min) exceeds your {avg_thresh:.1f} min threshold.", "red")
         else:
-            st.success(f"Average delay ({avg_now:.2f} min) is within your {avg_thresh:.1f} min threshold ({pct_real:.1f}% actual delays).")
-    with alert_c2:
+            banner(f"Average delay ({avg_now:.2f} min) is within your {avg_thresh:.1f} min threshold ({pct_real:.1f}% actual delays).", "green")
+
         if not breach_days.empty:
-            st.warning(f"{len(breach_days)} day(s) exceeded {daily_thresh:,} total delay minutes.")
+            banner(f"{len(breach_days)} day(s) exceeded {daily_thresh:,} total delay minutes.", "orange")
         else:
-            st.info(f"No days exceeded {daily_thresh:,} total delay minutes.")
+            banner(f"No days exceeded {daily_thresh:,} total delay minutes.", "blue")
 
-    if not breach_days.empty:
-        with st.expander(f"View {len(breach_days)} high-delay day(s)"):
-            bd = breach_days.rename(columns={"Min Delay": "Total Delay (min)"})
-            bd["Date"] = bd["Date"].dt.strftime("%Y-%m-%d")
-            st.dataframe(bd, use_container_width=True, hide_index=True)
+        if not breach_days.empty:
+            with st.expander(f"View {len(breach_days)} high-delay day(s)"):
+                bd = breach_days.rename(columns={"Min Delay": "Total Delay (min)"})
+                bd["Date"] = bd["Date"].dt.strftime("%Y-%m-%d")
+                st.dataframe(bd, use_container_width=True, hide_index=True)
 
-# --- ROW 2: TRENDS & PEAK HEATMAP ---
-col_trend, col_heat = st.columns([3, 2])
+    # ---- Heatmap ----
+    with st.container(border=True):
+        st.subheader("When delays happen (day and hour)")
+        day_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        hm_source = filtered.dropna(subset=["Hour", "Day_Name"])
+        if hm_source.empty:
+            st.info("Time-of-day data is unavailable for the current selection.")
+        else:
+            piv = (
+                hm_source.pivot_table(
+                    index="Day_Name",
+                    columns="Hour",
+                    values="Min Delay",
+                    aggfunc="sum",
+                    fill_value=0,
+                )
+                .reindex(day_order)
+                .reindex(columns=range(0, 24), fill_value=0)
+            )
+            fig_hm = px.imshow(
+                piv,
+                aspect="auto",
+                color_continuous_scale="Blues",
+                labels={"x": "Hour (0–23)", "y": "", "color": "Total delay (min)"},
+            )
+            fig_hm.update_xaxes(dtick=3)
+            fig_hm.update_layout(height=265, margin=dict(l=10, r=10, t=25, b=10))
+            st.plotly_chart(fig_hm, use_container_width=True)
 
+with col_right:
+    # ---- Comparison bars ----
+    with st.container(border=True):
+        c_head, c_ctrl = st.columns([2, 1])
+        with c_head:
+            st.subheader("Delays by station, cause, and line")
+        with c_ctrl:
+            bar_metric = st.radio(
+                "Metric",
+                ["Incident Count", "Average Delay (min)"],
+                horizontal=True,
+                key="bar_metric_mode",
+                label_visibility="collapsed",
+            )
+
+        bar_metric_label = "Incidents" if bar_metric == "Incident Count" else "Avg delay (min)"
+        b1, b2, b3 = st.columns(3)
+
+        with b1:
+            st.markdown(f"**Top {top_n} Stations**")
+            if bar_metric == "Incident Count":
+                st_df = filtered["Station_Clean"].value_counts().reset_index()
+                st_df.columns = ["Station", "Value"]
+            else:
+                st_df = filtered.groupby("Station_Clean", as_index=False)["Min Delay"].mean()
+                st_df.columns = ["Station", "Value"]
+            st_df = st_df.sort_values("Value", ascending=not sort_desc).head(top_n)
+            fig_b1 = px.bar(
+                st_df.iloc[::-1] if sort_desc else st_df, x="Value", y="Station", orientation="h",
+                labels={"Value": bar_metric_label, "Station": ""},
+            )
+            fig_b1.update_layout(height=250, margin=dict(l=10, r=10, t=10, b=10))
+            st.plotly_chart(fig_b1, use_container_width=True)
+
+        with b2:
+            st.markdown("**Delay Cause Categories**")
+            if bar_metric == "Incident Count":
+                ca_df = filtered["Delay_Category"].value_counts().reset_index()
+                ca_df.columns = ["Delay_Category", "Value"]
+            else:
+                ca_df = filtered.groupby("Delay_Category", as_index=False)["Min Delay"].mean()
+                ca_df.columns = ["Delay_Category", "Value"]
+            ca_df = ca_df.sort_values("Value", ascending=not sort_desc)
+            fig_b2 = px.bar(
+                ca_df.iloc[::-1] if sort_desc else ca_df, x="Value", y="Delay_Category", orientation="h",
+                labels={"Value": bar_metric_label, "Delay_Category": ""},
+            )
+            fig_b2.update_layout(height=250, margin=dict(l=10, r=10, t=10, b=10))
+            st.plotly_chart(fig_b2, use_container_width=True)
+
+        with b3:
+            st.markdown("**Subway Lines**")
+            if bar_metric == "Incident Count":
+                ln_df = filtered["Line_Clean"].value_counts().reset_index()
+                ln_df.columns = ["Line", "Value"]
+            else:
+                ln_df = filtered.groupby("Line_Clean", as_index=False)["Min Delay"].mean()
+                ln_df.columns = ["Line", "Value"]
+            ln_df = ln_df.sort_values("Value", ascending=not sort_desc)
+            fig_b3 = px.bar(
+                ln_df, x="Line", y="Value",
+                labels={"Value": bar_metric_label, "Line": ""},
+            )
+            fig_b3.update_layout(height=250, margin=dict(l=10, r=10, t=10, b=10))
+            st.plotly_chart(fig_b3, use_container_width=True)
+
+    # ---- Station overview ----
+    with st.container(border=True):
+        s_head, s_ctrl = st.columns([3, 2])
+        with s_head:
+            st.subheader("Station overview")
+        with s_ctrl:
+            stn_choices = filtered["Station_Clean"].value_counts().index.tolist()
+            chosen = st.selectbox("Select station", stn_choices, label_visibility="collapsed")
+
+        sd = filtered[filtered["Station_Clean"] == chosen]
+        d1, d2, d3 = st.columns(3)
+        d1.metric("Incidents", f"{len(sd):,}")
+        d2.metric("Total Delay (min)", f"{sd['Min Delay'].sum():,.0f}")
+        d3.metric("Avg Delay (min)", f"{sd['Min Delay'].mean():.2f}")
+
+        dc1, dc2 = st.columns(2)
+        with dc1:
+            cs = sd["Delay_Category"].value_counts().reset_index()
+            cs.columns = ["Cause", "Incidents"]
+            fig_dc1 = px.bar(cs, x="Incidents", y="Cause", orientation="h", title="Causes")
+            fig_dc1.update_layout(height=200, margin=dict(l=5, r=5, t=28, b=5))
+            st.plotly_chart(fig_dc1, use_container_width=True)
+        with dc2:
+            sm = sd.set_index("Date").resample("MS")["Min Delay"].sum().reset_index()
+            fig_dc2 = px.line(
+                sm, x="Date", y="Min Delay", markers=True,
+                labels={"Min Delay": "Delay (min)"}, title="Monthly Trend",
+            )
+            fig_dc2.update_layout(height=200, margin=dict(l=5, r=5, t=28, b=5))
+            st.plotly_chart(fig_dc2, use_container_width=True)
+
+# --- ROW 2: MAP + DELAY TRENDS ---
+col_map, col_trend = st.columns([2, 3])
+
+# ---- Live choropleth ----
+with col_map:
+    with st.container(border=True):
+        st.subheader("Delays by neighbourhood")
+        try:
+            da_geo, station_da = load_da_geo()
+        except FileNotFoundError:
+            st.info("Run the export cell in the notebook to create `da_stations.geojson` and `station_da.csv`.")
+        else:
+            map_metric = st.radio(
+                "Map metric",
+                ["Incident Count", "Average Delay (min)"],
+                horizontal=True,
+                key="map_metric_mode",
+            )
+            geo_f = filtered.dropna(subset=["Station_Key"])
+            agg = (
+                geo_f.groupby("Station_Key")["Min Delay"]
+                .agg(incidents="count", total="sum")
+                .reset_index()
+                .merge(station_da, on="Station_Key")
+            )
+            da_agg = (
+                agg.groupby("DAUID")
+                .agg(
+                    incidents=("incidents", "sum"),
+                    total=("total", "sum"),
+                    stations=("Station_Key", lambda s: ", ".join(sorted(s))),
+                )
+                .reset_index()
+            )
+            da_agg["avg_delay"] = da_agg["total"] / da_agg["incidents"]
+
+            if da_agg.empty:
+                st.info("No mapped stations match the current filters.")
+            else:
+                metric_col = "incidents" if map_metric == "Incident Count" else "avg_delay"
+                metric_label = "Incidents" if map_metric == "Incident Count" else "Avg delay (min)"
+                fig_map = px.choropleth_map(
+                    da_agg,
+                    geojson=da_geo,
+                    locations="DAUID",
+                    featureidkey="properties.DAUID",
+                    color=metric_col,
+                    color_continuous_scale="OrRd",
+                    range_color=(0, float(da_agg[metric_col].quantile(0.95))),
+                    hover_name="stations",
+                    hover_data={"DAUID": False, "incidents": True, "avg_delay": ":.2f"},
+                    labels={"incidents": "Incidents", "avg_delay": "Avg delay (min)", metric_col: metric_label},
+                    map_style="carto-positron",
+                    center={"lat": 43.72, "lon": -79.38},
+                    zoom=9.5,
+                    opacity=0.75,
+                )
+                fig_map.update_layout(height=440, margin=dict(l=0, r=0, t=0, b=0))
+                st.plotly_chart(fig_map, use_container_width=True, config={"scrollZoom": True})
+                st.caption("Responds to all sidebar filters. Scroll to zoom, drag to pan.")
+
+# ---- Trend ----
 with col_trend:
     with st.container(border=True):
         t_head, t_ctrl = st.columns([2, 1])
         with t_head:
-            st.subheader("Delay trends over time show daily and seasonal spikes.")
+            st.subheader("Delay trends over time")
         with t_ctrl:
             freq = st.radio(
                 "Granularity",
@@ -249,14 +576,13 @@ with col_trend:
         else:
             ts_df = filtered.set_index("Date").resample("MS")["Min Delay"].sum().reset_index()
 
-        # --- Bottom zoom / window selector ---
+        # --- Zoom / window selector ---
         z_preset, z_dates = st.columns([1.35, 2.65])
         with z_preset:
             zoom_preset = st.selectbox(
                 "Quick window",
                 [
                     "Full selection",
-                    "Feb 2025 Storm Window",
                     "Q1 (Jan–Mar)",
                     "Q2 (Apr–Jun)",
                     "Q3 (Jul–Sep)",
@@ -270,10 +596,7 @@ with col_trend:
         data_max = ts_df["Date"].max().date()
 
         preset_start, preset_end = data_min, data_max
-        if zoom_preset == "Feb 2025 Storm Window":
-            preset_start = max(data_min, pd.Timestamp("2025-02-01").date())
-            preset_end = min(data_max, pd.Timestamp("2025-02-28").date())
-        elif zoom_preset == "Q1 (Jan–Mar)":
+        if zoom_preset == "Q1 (Jan–Mar)":
             preset_start = max(data_min, pd.Timestamp("2025-01-01").date())
             preset_end = min(data_max, pd.Timestamp("2025-03-31").date())
         elif zoom_preset == "Q2 (Apr–Jun)":
@@ -314,7 +637,7 @@ with col_trend:
         if freq == "Day":
             fig_trend.add_hline(
                 y=daily_thresh, line_dash="dash", line_color="red",
-                annotation_text=f"Limit ({daily_thresh:,}m)",
+                annotation_text=f"Limit ({daily_thresh:,} min)",
             )
             b = ts_zoomed[ts_zoomed["Min Delay"] > daily_thresh]
             if not b.empty:
@@ -323,8 +646,8 @@ with col_trend:
                     marker=dict(color="red", size=7), name="Above limit",
                 )
         fig_trend.update_layout(
-            height=265,
-            legend=dict(orientation="h", y=1.12),
+            height=450,  # sized to line up with the map panel beside it
+            legend=dict(orientation="h", y=1.06),
             margin=dict(l=10, r=10, t=25, b=10),
         )
         st.plotly_chart(
@@ -332,151 +655,182 @@ with col_trend:
             use_container_width=True,
             config={"scrollZoom": True, "displayModeBar": True},
         )
+        st.caption("Responds to all sidebar filters.")
 
-with col_heat:
+# --- ROW 3: DELAY PROBABILITY (TRIP | WEATHER) ---
+WEATHER_COLS = ["avg_temperature", "min_temperature", "max_temperature",
+                "precipitation", "rain", "snow", "snow_on_ground"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def build_weather_features(day: pd.DataFrame, columns: list) -> pd.DataFrame:
+    """Same transformations as the weather-model cell in the notebook."""
+    d = day.copy()
+    d["temp_bucket"] = pd.cut(
+        d["avg_temperature"], bins=[-100, 0, 10, 20, 100],
+        labels=["Freezing", "Cold", "Mild", "Warm"],
+    )
+    for col, new in [("rain", "rain_bucket"), ("snow", "snow_bucket"),
+                     ("snow_on_ground", "snow_ground_bucket")]:
+        d[new] = pd.cut(
+            d[col].fillna(0), bins=[-1, 0, 5, 20, 1000],
+            labels=["None", "Light", "Moderate", "Heavy"],
+        )
+    d = pd.get_dummies(
+        d, columns=["temp_bucket", "rain_bucket", "snow_bucket", "snow_ground_bucket"],
+        dtype=int,
+    )
+    return d.reindex(columns=columns, fill_value=0)
+
+
+def risk_banner(prob: float, baseline: float, what: str):
+    diff = prob - baseline
+    if diff >= 0.10:
+        banner(f"<b>Higher than usual.</b> The average {what} is {baseline:.0%}.", "red")
+    elif diff <= -0.10:
+        banner(f"<b>Lower than usual.</b> The average {what} is {baseline:.0%}.", "green")
+    else:
+        banner(f"<b>About usual.</b> The average {what} is {baseline:.0%}.", "orange")
+
+
+def vs_average(prob: float, baseline: float) -> str:
+    """Plain-language comparison with the average, e.g. '1.6x the average'."""
+    if baseline <= 0:
+        return ""
+    ratio = prob / baseline
+    if 0.95 <= ratio <= 1.05:
+        return "About average"
+    return f"{ratio:.1f}x the average"
+
+
+col_trip, col_wx = st.columns(2)
+
+# ---- Trip calculator ----
+with col_trip:
     with st.container(border=True):
-        st.subheader("Delays cluster during weekday rush hours.")
-        day_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-        hm_source = filtered.dropna(subset=["Hour", "Day_Name"])
-        if hm_source.empty:
-            st.info("Time-of-day data is unavailable for the current selection.")
-        else:
-            piv = (
-                hm_source.pivot_table(
-                    index="Day_Name",
-                    columns="Hour",
-                    values="Min Delay",
-                    aggfunc="sum",
-                    fill_value=0,
-                )
-                .reindex(day_order)
-                .reindex(columns=range(0, 24), fill_value=0)
+        st.subheader("Trip delay probability")
+        try:
+            bundle = load_model("delay_model.joblib")
+        except FileNotFoundError:
+            bundle = None
+            st.info("Run the export cell in the notebook to create `delay_model.joblib`.")
+
+        if bundle is not None:
+            model = bundle["model"]
+            model_cols = bundle["columns"]
+            baseline = bundle["baseline_prob"]
+            line_opts = [c[len("Line_"):] for c in model_cols if c.startswith("Line_")]
+
+            coords = (
+                df.dropna(subset=["Station_Key", "latitude", "longitude"])
+                .groupby("Station_Key")
+                .agg(latitude=("latitude", "mean"), longitude=("longitude", "mean"))
             )
-            fig_hm = px.imshow(
-                piv,
-                aspect="auto",
-                color_continuous_scale="YlOrRd",
-                labels={"x": "Hour (0–23)", "y": "", "color": "Delay (m)"},
+
+            p1, p2 = st.columns(2)
+            trip_line = p1.selectbox(
+                "Line", line_opts, key="trip_line",
+                help="YU = Line 1, BD = Line 2, SHP = Line 4.",
             )
-            fig_hm.update_xaxes(dtick=3)
-            fig_hm.update_layout(height=290, margin=dict(l=10, r=10, t=25, b=10))
-            st.plotly_chart(fig_hm, use_container_width=True)
+            line_stations = (
+                df[df["Line_Clean"] == trip_line]["Station_Key"].dropna().value_counts().index
+            )
+            stn_opts = [s for s in line_stations if s in coords.index] or list(coords.index)
+            trip_station = p2.selectbox("Station", stn_opts, key="trip_station")
 
-# --- ROW 3: COMPARATIVE BAR CHARTS ---
-with st.container(border=True):
-    c_head, c_ctrl = st.columns([3, 1])
-    with c_head:
-        st.subheader("Delay frequency and duration vary by station, cause, and line.")
-    with c_ctrl:
-        bar_metric = st.radio(
-            "Metric",
-            ["Incident Count", "Average Delay (min)"],
-            horizontal=True,
-            key="bar_metric_mode",
-            label_visibility="collapsed",
-        )
+            p3, p4 = st.columns(2)
+            trip_dow = p3.selectbox(
+                "Day of week", range(7), format_func=lambda d: DAYS[d],
+                index=pd.Timestamp.today().weekday(), key="trip_dow",
+            )
+            h_start, h_end = p4.slider(
+                "Time of day (hour range)", 0, 23, (7, 9), key="trip_hours",
+                help="The result averages the delay probability over every hour in this range.",
+            )
 
-    bar_metric_label = "Incidents" if bar_metric == "Incident Count" else "Avg delay (min)"
-    b1, b2, b3 = st.columns(3)
+            typical = df[WEATHER_COLS].median()
 
-    with b1:
-        st.markdown(f"**Top {top_n} Stations**")
-        if bar_metric == "Incident Count":
-            st_df = filtered["Station_Clean"].value_counts().reset_index()
-            st_df.columns = ["Station", "Value"]
-        else:
-            st_df = filtered.groupby("Station_Clean", as_index=False)["Min Delay"].mean()
-            st_df.columns = ["Station", "Value"]
-        st_df = st_df.sort_values("Value", ascending=not sort_desc).head(top_n)
-        fig_b1 = px.bar(
-            st_df.iloc[::-1] if sort_desc else st_df, x="Value", y="Station", orientation="h",
-            labels={"Value": bar_metric_label, "Station": ""},
-        )
-        fig_b1.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fig_b1, use_container_width=True)
+            base_trip = {
+                "Line": trip_line,
+                "dayofweek": trip_dow,
+                **{c: float(typical[c]) for c in WEATHER_COLS},
+                "latitude": float(coords.loc[trip_station, "latitude"]),
+                "longitude": float(coords.loc[trip_station, "longitude"]),
+            }
+            hours = pd.DataFrame(
+                [{**base_trip, "hour": h} for h in range(h_start, h_end + 1)]
+            )
+            hours["prob"] = model.predict_proba(build_features(hours, model_cols))[:, 1]
+            prob = float(hours["prob"].mean())
+            peak = hours.loc[hours["prob"].idxmax()]
 
-    with b2:
-        st.markdown("**Delay Cause Categories**")
-        if bar_metric == "Incident Count":
-            ca_df = filtered["Delay_Category"].value_counts().reset_index()
-            ca_df.columns = ["Delay_Category", "Value"]
-        else:
-            ca_df = filtered.groupby("Delay_Category", as_index=False)["Min Delay"].mean()
-            ca_df.columns = ["Delay_Category", "Value"]
-        ca_df = ca_df.sort_values("Value", ascending=not sort_desc)
-        fig_b2 = px.bar(
-            ca_df.iloc[::-1] if sort_desc else ca_df, x="Value", y="Delay_Category", orientation="h",
-            labels={"Value": bar_metric_label, "Delay_Category": ""},
-        )
-        fig_b2.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fig_b2, use_container_width=True)
+            m1, m2 = st.columns([1, 2])
+            m1.metric(
+                "Delay probability", f"{prob:.1%}",
+                delta=vs_average(prob, baseline), delta_color="inverse",
+            )
+            with m2:
+                risk_banner(prob, baseline, "incident")
+                if h_end > h_start:
+                    st.caption(
+                        f"Riskiest hour in range: {int(peak['hour']):02d}:00 "
+                        f"({peak['prob']:.1%})."
+                    )
 
-    with b3:
-        st.markdown("**Subway Lines**")
-        if bar_metric == "Incident Count":
-            ln_df = filtered["Line_Clean"].value_counts().reset_index()
-            ln_df.columns = ["Line", "Value"]
-        else:
-            ln_df = filtered.groupby("Line_Clean", as_index=False)["Min Delay"].mean()
-            ln_df.columns = ["Line", "Value"]
-        ln_df = ln_df.sort_values("Value", ascending=not sort_desc)
-        fig_b3 = px.bar(
-            ln_df, x="Line", y="Value",
-            labels={"Value": bar_metric_label, "Line": ""},
-        )
-        fig_b3.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fig_b3, use_container_width=True)
+            st.caption(
+                f"{DAYS[trip_dow]}s, {h_start:02d}:00 to {h_end:02d}:59, with weather held at typical "
+                "conditions. The probability that a logged incident on this line and station in this "
+                "window causes a delay of more than 0 minutes. It is not the chance that a given train is late."
+            )
 
-# --- ROW 4: STATION DRILL-DOWN ---
-with st.container(border=True):
-    s_head, s_ctrl = st.columns([4, 2])
-    with s_head:
-        st.subheader("Station-level metrics break down local delay causes.")
-    with s_ctrl:
-        stn_choices = filtered["Station_Clean"].value_counts().index.tolist()
-        chosen = st.selectbox("Select station", stn_choices, label_visibility="collapsed")
-
-    sd = filtered[filtered["Station_Clean"] == chosen]
-    d1, d2, d3 = st.columns(3)
-    d1.metric("Incidents", f"{len(sd):,}")
-    d2.metric("Total Delay (min)", f"{sd['Min Delay'].sum():,.0f}")
-    d3.metric("Avg Delay (min)", f"{sd['Min Delay'].mean():.2f}")
-
-    dc1, dc2 = st.columns(2)
-    with dc1:
-        cs = sd["Delay_Category"].value_counts().reset_index()
-        cs.columns = ["Cause", "Incidents"]
-        fig_dc1 = px.bar(cs, x="Incidents", y="Cause", orientation="h", title="Causes")
-        fig_dc1.update_layout(height=185, margin=dict(l=5, r=5, t=28, b=5))
-        st.plotly_chart(fig_dc1, use_container_width=True)
-    with dc2:
-        sm = sd.set_index("Date").resample("MS")["Min Delay"].sum().reset_index()
-        fig_dc2 = px.line(sm, x="Date", y="Min Delay", markers=True, labels={"Min Delay": "Delay (m)"}, title="Monthly Trend")
-        fig_dc2.update_layout(height=185, margin=dict(l=5, r=5, t=28, b=5))
-        st.plotly_chart(fig_dc2, use_container_width=True)
-
-# --- ROW 5: MAPS & PREDICTOR ---
-col_map, col_pred = st.columns([1, 1])
-
-with col_map:
+# ---- Weather calculator ----
+with col_wx:
     with st.container(border=True):
-        st.subheader("Geographic maps show where delays concentrate across Toronto.")
-        map_tab1, map_tab2 = st.tabs(["Routes & station delays", "Delays by neighbourhood"])
-        with map_tab1:
-            if os.path.exists("map_routes_stations.png"):
-                st.image(
-                    "map_routes_stations.png",
-                    caption="2025 TTC subway routes and station delays (all 2025 data).",
-                    use_container_width=True,
-                )
-            else:
-                st.info("Add `map_routes_stations.png` next to `app.py` to display this map.")
-        with map_tab2:
-            if os.path.exists("map_choropleth.png"):
-                st.image(
-                    "map_choropleth.png",
-                    caption="2025 subway delays by Census Dissemination Area (capped at 95th percentile).",
-                    use_container_width=True,
-                )
-            else:
-                st.info("Add `map_choropleth.png` next to `app.py` to display this map.")
+        st.subheader("Weather delay probability")
+        try:
+            wbundle = load_model("weather_model.joblib")
+        except FileNotFoundError:
+            wbundle = None
+            st.info("Run the updated export cell in the notebook to create `weather_model.joblib`.")
+
+        if wbundle is not None:
+            wmodel = wbundle["model"]
+            wcols = wbundle["columns"]
+            wbase = wbundle["baseline_prob"]
+            observed = wbundle.get("observed_rate")
+
+            w1, w2 = st.columns(2)
+            wx_temp = w1.slider("Avg temp (°C)", -30, 35, 0, key="wx_temp")
+            wx_rng = w2.slider("Temp range (°C)", 0, 20, 8, key="wx_range",
+                               help="Daily high minus daily low.")
+
+            w3, w4, w5 = st.columns(3)
+            wx_rain = w3.number_input("Rain (mm)", 0.0, 100.0, 0.0, step=1.0, key="wx_rain")
+            wx_snow = w4.number_input("Snow (cm)", 0.0, 100.0, 0.0, step=1.0, key="wx_snow")
+            wx_ground = w5.number_input("Snow on ground (cm)", 0.0, 100.0, 0.0, step=1.0, key="wx_ground")
+
+            day = pd.DataFrame([{
+                "avg_temperature": float(wx_temp),
+                "min_temperature": wx_temp - wx_rng / 2,
+                "max_temperature": wx_temp + wx_rng / 2,
+                "precipitation": wx_rain + wx_snow,
+                "rain": wx_rain,
+                "snow": wx_snow,
+                "snow_on_ground": wx_ground,
+            }])
+            wprob = float(wmodel.predict_proba(build_weather_features(day, wcols))[0, 1])
+
+            m1, m2 = st.columns([1, 2])
+            m1.metric(
+                "Weather-delay probability", f"{wprob:.1%}",
+                delta=vs_average(wprob, wbase), delta_color="inverse",
+            )
+            with m2:
+                risk_banner(wprob, wbase, "day")
+
+            obs_txt = f" Observed in 2025: {observed:.0%} of days." if observed is not None else ""
+            st.caption(
+                "The probability that at least one weather/environmental delay is logged "
+                "on a day with these conditions. It does not depend on line, station or hour."
+                + obs_txt
+            )
