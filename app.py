@@ -45,6 +45,15 @@ st.markdown(
             padding: 0.3rem 0 0.5rem 0 !important;
             margin: 0;
         }
+        h1, h3 {
+            color: #0D47A1;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-color: #BBD3F2;
+        }
+        section[data-testid="stSidebar"] h2 {
+            color: #0D47A1;
+        }
         div[data-testid="stMetricValue"] {
             font-size: 1.7rem;
         }
@@ -197,13 +206,15 @@ def build_features(trip: pd.DataFrame, columns: list) -> pd.DataFrame:
     return d.reindex(columns=columns, fill_value=0)
 
 
-BANNER_COLORS = {"red": "#C62828", "orange": "#EF6C00", "green": "#2E7D32", "blue": "#1565C0"}
+BANNER_COLORS = {"red": "#C62828", "yellow": "#FBC02D", "green": "#2E7D32", "blue": "#1565C0"}
+BANNER_TEXT = {"red": "white", "yellow": "#1A1A1A", "green": "white", "blue": "white"}
 
 
 def banner(text: str, color: str):
     st.markdown(
-        f"<div style='background:{BANNER_COLORS[color]};color:white;padding:0.45rem 0.8rem;"
-        f"border-radius:0.4rem;font-weight:600;font-size:0.95rem;margin-bottom:0.2rem'>{text}</div>",
+        f"<div style='background:{BANNER_COLORS[color]};color:{BANNER_TEXT[color]};"
+        f"padding:0.45rem 0.8rem;border-radius:0.4rem;font-weight:600;font-size:0.95rem;"
+        f"margin-bottom:0.7rem'>{text}</div>",
         unsafe_allow_html=True,
     )
 
@@ -227,26 +238,27 @@ with guide_col:
     with st.popover("How to use", use_container_width=True):
         st.markdown(
             """
-**Explore the data**
-1. Use the **sidebar filters** (dates, line, cause, weather, hour) to narrow the data.
-2. Every panel updates except the trip planner, which uses its own inputs.
-3. **Hover** over any chart for exact values.
-4. On the trend chart, switch between Day, Week and Month and use the window controls to zoom.
-5. On the map, scroll to zoom and drag to pan.
-6. Use the **Metric** toggles to switch between how often delays happen and how long they last.
+**Filter the data**
+1. Use the **sidebar** to narrow the data by date range, subway line, delay cause, weather condition and hour of day.
+2. Set your own limits under **Alert Thresholds**, and choose how many stations to show and the sort order under **Chart Display**.
 
-**Plan a trip**
-1. In **Calculate delay probability**, pick a line, station, date and hour.
-2. Enter the expected weather for that day.
-3. Read the probability and the colour banner.
+**Read the dashboard**
+1. **General overview:** key numbers for the current selection, plus alerts. Open the list under the alerts to see which days went over the daily limit.
+2. **When delays happen:** total delay minutes by day of week and hour. Darker means more delay.
+3. **Delays by station, cause, and line:** use the Metric toggle to switch between how often delays happen and how long they last.
+4. **Station overview:** pick a station to see its incidents, causes and monthly trend.
+5. **Delays by neighbourhood:** scroll to zoom and drag to pan. Darker areas have more delays.
+6. **Delay trends over time:** switch between Day, Week and Month, and use the quick window and slider to zoom. Hover over any chart for exact values.
+
+**Calculate delay probability**
+- **Trip:** pick a line, station and hour range. The result is the chance that an incident logged there in that window causes a delay. Weather is held at typical conditions.
+- **Weather:** set temperature, rain and snow. The result is the chance of a weather-related delay on a day like that, regardless of line, station or hour.
 
 **What the colours mean**
-- 🔴 **Red:** above the alert threshold, or higher than typical delay risk
-- 🟠 **Orange:** days over the daily limit, or typical risk
-- 🟢 **Green:** within the threshold, or lower than typical risk
+- 🔴 **Red:** average delay above your limit, or higher than usual risk
+- 🟡 **Yellow:** days over the daily limit, or about usual risk
+- 🟢 **Green:** within your limit, or lower than usual risk
 - 🔵 **Blue:** no days over the daily limit
-
-Set your own alert limits under **Alert Thresholds** in the sidebar.
             """
         )
 
@@ -357,7 +369,7 @@ with col_left:
             banner(f"Average delay ({avg_now:.2f} min) is within your {avg_thresh:.1f} min threshold ({pct_real:.1f}% actual delays).", "green")
 
         if not breach_days.empty:
-            banner(f"{len(breach_days)} day(s) exceeded {daily_thresh:,} total delay minutes.", "orange")
+            banner(f"{len(breach_days)} day(s) exceeded {daily_thresh:,} total delay minutes.", "yellow")
         else:
             banner(f"No days exceeded {daily_thresh:,} total delay minutes.", "blue")
 
@@ -366,6 +378,7 @@ with col_left:
                 bd = breach_days.rename(columns={"Min Delay": "Total Delay (min)"})
                 bd["Date"] = bd["Date"].dt.strftime("%Y-%m-%d")
                 st.dataframe(bd, use_container_width=True, hide_index=True)
+        st.caption("Responds to all sidebar filters.")
 
     # ---- Heatmap ----
     with st.container(border=True):
@@ -395,6 +408,7 @@ with col_left:
             fig_hm.update_xaxes(dtick=3)
             fig_hm.update_layout(height=265, margin=dict(l=10, r=10, t=25, b=10))
             st.plotly_chart(fig_hm, use_container_width=True)
+            st.caption("Responds to all sidebar filters.")
 
 with col_right:
     # ---- Comparison bars ----
@@ -461,6 +475,7 @@ with col_right:
             )
             fig_b3.update_layout(height=250, margin=dict(l=10, r=10, t=10, b=10))
             st.plotly_chart(fig_b3, use_container_width=True)
+        st.caption("Responds to all sidebar filters.")
 
     # ---- Station overview ----
     with st.container(border=True):
@@ -492,6 +507,8 @@ with col_right:
             )
             fig_dc2.update_layout(height=200, margin=dict(l=5, r=5, t=28, b=5))
             st.plotly_chart(fig_dc2, use_container_width=True)
+        st.caption("Responds to all sidebar filters.")
+
 
 # --- ROW 2: MAP + DELAY TRENDS ---
 col_map, col_trend = st.columns([2, 3])
@@ -540,7 +557,7 @@ with col_map:
                     locations="DAUID",
                     featureidkey="properties.DAUID",
                     color=metric_col,
-                    color_continuous_scale="OrRd",
+                    color_continuous_scale="blues",
                     range_color=(0, float(da_agg[metric_col].quantile(0.95))),
                     hover_name="stations",
                     hover_data={"DAUID": False, "incidents": True, "avg_delay": ":.2f"},
@@ -690,7 +707,7 @@ def risk_banner(prob: float, baseline: float, what: str):
     elif diff <= -0.10:
         banner(f"<b>Lower than usual.</b> The average {what} is {baseline:.0%}.", "green")
     else:
-        banner(f"<b>About usual.</b> The average {what} is {baseline:.0%}.", "orange")
+        banner(f"<b>About usual.</b> The average {what} is {baseline:.0%}.", "yellow")
 
 
 def vs_average(prob: float, baseline: float) -> str:
@@ -738,12 +755,7 @@ with col_trip:
             stn_opts = [s for s in line_stations if s in coords.index] or list(coords.index)
             trip_station = p2.selectbox("Station", stn_opts, key="trip_station")
 
-            p3, p4 = st.columns(2)
-            trip_dow = p3.selectbox(
-                "Day of week", range(7), format_func=lambda d: DAYS[d],
-                index=pd.Timestamp.today().weekday(), key="trip_dow",
-            )
-            h_start, h_end = p4.slider(
+            h_start, h_end = st.slider(
                 "Time of day (hour range)", 0, 23, (7, 9), key="trip_hours",
                 help="The result averages the delay probability over every hour in this range.",
             )
@@ -752,7 +764,6 @@ with col_trip:
 
             base_trip = {
                 "Line": trip_line,
-                "dayofweek": trip_dow,
                 **{c: float(typical[c]) for c in WEATHER_COLS},
                 "latitude": float(coords.loc[trip_station, "latitude"]),
                 "longitude": float(coords.loc[trip_station, "longitude"]),
@@ -778,9 +789,8 @@ with col_trip:
                     )
 
             st.caption(
-                f"{DAYS[trip_dow]}s, {h_start:02d}:00 to {h_end:02d}:59, with weather held at typical "
-                "conditions. The probability that a logged incident on this line and station in this "
-                "window causes a delay of more than 0 minutes. It is not the chance that a given train is late."
+                f"This is the probability that a logged incident on this line and station in this "
+                "window causes a delay of more than 0 minutes."
             )
 
 # ---- Weather calculator ----
@@ -830,7 +840,7 @@ with col_wx:
 
             obs_txt = f" Observed in 2025: {observed:.0%} of days." if observed is not None else ""
             st.caption(
-                "The probability that at least one weather/environmental delay is logged "
-                "on a day with these conditions. It does not depend on line, station or hour."
+                "This is the probability that at least one weather/environmental delay is logged "
+                "on a day with these conditions."
                 + obs_txt
             )
