@@ -1,8 +1,8 @@
 # TTC Subway Delays and Weather (2025)
 
-Analysis of TTC subway delay incidents in 2025 combined with daily Toronto weather, GTFS transit spatial data, and Toronto Census boundaries, along with a Streamlit app (`app.py`) to explore the results.
+Analysis of TTC subway delay incidents in 2025 combined with daily Toronto weather, GTFS transit spatial data, and Toronto Census boundaries, and a Streamlit app (`app.py`) to explore the results.
 
-The notebook (`ttc-notebook.ipynb`) cleans and merges the delay, delay-code, weather, and GTFS stop datasets, performs exploratory data analysis, geospatial mapping, and decision tree classification, and writes `ttc_weather_merged_2025.csv`.
+The notebook (`ttc-notebook.ipynb`) cleans and merges the delay, delay-code, weather, and GTFS stop datasets, performs exploratory data analysis, geospatial mapping, and decision tree classification.
 
 ## Datasets & Inputs
 
@@ -10,7 +10,7 @@ The notebook (`ttc-notebook.ipynb`) cleans and merges the delay, delay-code, wea
 2. **TTC Subway Delay Codes** (`ttc-subway-delay-codes.xlsx`) — Reference lookup mapping SUB/SRT RMENU codes to descriptions and delay categories.
 3. **Daily Toronto Weather** (`weatherstats_toronto_daily.csv`) — Daily temperature, precipitation, rain, snow, humidity, and wind metrics.
 4. **TTC GTFS Transit Feed** (`stops.txt`, `routes.txt`, `shapes.txt`, `trips.txt`) — Station coordinates (`stops.txt`) used during the merge, plus route shapes and trip mappings for geospatial visualization.
-5. **Statistics Canada Census Boundaries** (`lda_000b21a_e.zip`) — Dissemination area shapefiles used in the geospatial section.
+5. **Statistics Canada Census Boundaries** (`lda_000b21a_e.zip`) — Dissemination area shapefiles used in the geospatial section. File is too big to add to GitHub! Select (English, CBF, dissemination areas, Shapefile) from [here](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-eng.cfm?year=21)
 
 ## Requirements
 
@@ -26,16 +26,6 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
-
-## Data files
-
-Place all required input files in the project root folder before running the notebook:
-
-- `TTC Subway Delay Data since 2025.csv`
-- `ttc-subway-delay-codes.xlsx`
-- `weatherstats_toronto_daily.csv`
-- `stops.txt`, `routes.txt`, `shapes.txt`, `trips.txt`
-- `lda_000b21a_e.zip`
 
 ## Run the notebook
 
@@ -54,7 +44,7 @@ jupyter lab
 
 Then pick the kernel that belongs to `.venv`.
 
-The final cell saves `ttc_weather_merged_2025.csv` in the project folder.
+The final cell saves `ttc_weather_merged_2025.csv` and the .joblib files in the project folder.
 
 ## Run the app
 
@@ -64,13 +54,8 @@ With the virtual environment active:
 streamlit run app.py
 ```
 
-Streamlit prints a local URL (usually http://localhost:8501). Open it in a browser.
+Streamlit prints a local URL, open it in a browser.
 
-If the `streamlit` command is not found, run it through Python instead:
-
-```bash
-python -m streamlit run app.py
-```
 
 ## Project structure
 
