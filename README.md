@@ -1,28 +1,39 @@
 # TTC Subway Delays and Weather (2025)
+An interactive data-analysis project examining the association between Toronto weather and transit spatial patterns with TTC subway delays in 2025.
 
-Analysis of TTC subway delay incidents in 2025 combined with daily Toronto weather, GTFS transit spatial data, and Toronto Census boundaries, and a Streamlit app (`app.py`) to explore the results.
+The project combines TTC incident records, daily weather observations, GTFS transit data, and Canadian Census geography. It includes:
 
-The notebook (`ttc-notebook.ipynb`) cleans and merges the delay, delay-code, weather, and GTFS stop datasets, performs exploratory data analysis, geospatial mapping, and decision tree classification.
+- A Jupyter notebook for cleaning, merging, exploratory analysis, mapping, and classification
+- A Streamlit dashboard for interactive exploration
+- A merged 2025 dataset and trained decision-tree model artifacts
 
 ## Datasets & Inputs
+| Dataset | File/Source |
+|---|---|
+| TTC Subway Delay Incidents | `TTC Subway Delay Data since 2025.csv` |
+| TTC Subway Delay Codes | `ttc-subway-delay-codes.xlsx` |
+| Toronto weather data | `weatherstats_toronto_daily.csv` |
+| TTC GTFS feed | `stops.txt`, `routes.txt`, `shapes.txt`, `trips.txt` |
+| Statistics Canada Census boundaries | [`2021 Census Dissemination Area Boundaries`](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-eng.cfm?year=21) — download file as `lda_000b21a_e.zip` |
 
-1. **TTC Subway Delay Incidents** (`TTC Subway Delay Data since 2025.csv`) — 2025 incident logs including date, time, station, delay code, duration, gap, direction, line, and vehicle.
-2. **TTC Subway Delay Codes** (`ttc-subway-delay-codes.xlsx`) — Reference lookup mapping SUB/SRT RMENU codes to descriptions and delay categories.
-3. **Daily Toronto Weather** (`weatherstats_toronto_daily.csv`) — Daily temperature, precipitation, rain, snow, humidity, and wind metrics.
-4. **TTC GTFS Transit Feed** (`stops.txt`, `routes.txt`, `shapes.txt`, `trips.txt`) — Station coordinates (`stops.txt`) used during the merge, plus route shapes and trip mappings for geospatial visualization.
-5. **Statistics Canada Census Boundaries** (`lda_000b21a_e.zip`) — Dissemination area shapefiles used in the geospatial section. File is too big to add to GitHub! Select (English, CBF, dissemination areas, Shapefile) from [here](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-eng.cfm?year=21)
-
-## Requirements
+## Tech stack
 
 - Python 3.12
+- pandas and NumPy
+- Jupyter Notebook
+- GeoPandas and Shapely
+- scikit-learn
+- Streamlit
+- Matplotlib
 
 ## Setup
 
-From the project folder:
-
 ```bash
+git clone https://github.com/abbyk06/ttc-delay-dash.git
+cd ttc-delay-dash
+
 python3.12 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
@@ -31,31 +42,26 @@ pip install -r requirements.txt
 
 ### VS Code
 
-1. Open the project folder in VS Code (`code .` from the project root).
+1. Open the project folder in VS Code (`code .`).
 2. Open `ttc-notebook.ipynb`.
-3. Click the kernel picker (top right), choose **Select Another Kernel**, then **Python Environments**, then the `.venv` entry.
+3. Select the `.venv` Python environment as the kernel.
 4. Run all cells.
 
-### Command line
+### Alternatively from the Command line
 
 ```bash
 jupyter lab
 ```
 
-Then pick the kernel that belongs to `.venv`.
+The notebook creates `ttc_weather_merged_2025.csv` and the saved `.joblib` model artifacts.
 
-The final cell saves `ttc_weather_merged_2025.csv` and the .joblib files in the project folder.
-
-## Run the app
-
-With the virtual environment active:
+## Run the Streamlit App
 
 ```bash
 streamlit run app.py
 ```
 
-Streamlit prints a local URL, open it in a browser.
-
+Open the local URL.
 
 ## Project structure
 
@@ -74,3 +80,5 @@ final-project/
 ├── lda_000b21a_e.zip
 └── ttc_weather_merged_2025.csv
 ```
+
+
